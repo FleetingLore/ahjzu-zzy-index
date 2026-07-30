@@ -16,6 +16,7 @@ REMOTE_USER="${DEPLOY_USER:?set DEPLOY_USER}"
 REMOTE_PATH="${DEPLOY_PATH:?set DEPLOY_PATH}"
 DOMAIN="${DEPLOY_DOMAIN:?set DEPLOY_DOMAIN}"
 SSH_PORT="${DEPLOY_PORT:-22}"
+BACKEND_PORT="${BACKEND_PORT:-3001}"
 
 MODE="${1:-deploy}"
 
@@ -64,7 +65,7 @@ setup_nginx() {
         echo "        try_files \$uri \$uri/ /zzy/index.html;"
         echo "    }"
         echo "    location /api/ {"
-        echo "        proxy_pass http://127.0.0.1:3001;"
+        echo "        proxy_pass http://127.0.0.1:${BACKEND_PORT};"
         echo "        proxy_set_header Host \$host;"
         echo "        proxy_set_header X-Real-IP \$remote_addr;"
         echo "        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;"
@@ -92,7 +93,7 @@ setup_nginx() {
         echo "        try_files \$uri \$uri/ /zzy/index.html;"
         echo "    }"
         echo "    location /api/ {"
-        echo "        proxy_pass http://127.0.0.1:3001;"
+        echo "        proxy_pass http://127.0.0.1:${BACKEND_PORT};"
         echo "        proxy_set_header Host \$host;"
         echo "        proxy_set_header X-Real-IP \$remote_addr;"
         echo "        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;"
@@ -132,7 +133,7 @@ server {
 
     # API proxy
     location /api/ {
-        proxy_pass http://127.0.0.1:3001;
+        proxy_pass http://127.0.0.1:${BACKEND_PORT};
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
@@ -196,9 +197,10 @@ source "\$HOME/.cargo/env" 2>/dev/null || true
 cd backend && cargo build --release --quiet 2>/dev/null || cargo build --release
 cd ..
 
-pkill -f ducia-server 2>/dev/null || true
-sleep 1
-nohup ./backend/target/release/ducia-server > /tmp/ducia-server.log 2>&1 &
+	# 只杀掉当前端口的旧进程
+	fuser -k ${BACKEND_PORT}/tcp 2>/dev/null || true
+	sleep 1
+	DUCIA_PORT=${BACKEND_PORT} nohup ./backend/target/release/ducia-server > /tmp/ducia-server.log 2>&1 &
 
 rm -f /tmp/ducia-deploy.tar.gz /tmp/docs.json.bak
 ENDSSH

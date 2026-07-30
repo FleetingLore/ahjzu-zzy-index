@@ -84,7 +84,14 @@ async fn main() -> std::io::Result<()> {
         println!("Debug mode enabled (DUCIA_DEBUG=true)");
     }
 
-    println!("Ducia server on http://127.0.0.1:3001");
+    // 端口：默认 3001，可通过 DUCIA_PORT 环境变量覆盖
+    let port = std::env::var("DUCIA_PORT")
+        .unwrap_or_else(|_| "3001".into())
+        .parse::<u16>()
+        .unwrap_or(3001);
+    let bind_addr = format!("0.0.0.0:{}", port);
+
+    println!("Ducia server on http://{}", bind_addr);
 
     HttpServer::new(move || {
         App::new()
@@ -142,10 +149,10 @@ async fn main() -> std::io::Result<()> {
                 "/api/locales/{locale}",
                 web::get().to(handlers::i18n::get_locale_pack),
             )
-            // SPA 静态文件 + 路由 fallback：先尝试精确文件，失败返回 index.html
+            // SPA fallback
             .route("/{tail:.*}", web::get().to(spa_fallback))
     })
-    .bind("0.0.0.0:3001")?
+    .bind(&bind_addr)?
     .run()
     .await
 }
