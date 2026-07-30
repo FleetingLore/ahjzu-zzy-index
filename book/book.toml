@@ -1,0 +1,9 @@
+[book]
+title = "Ducia 开发手册"
+authors = ["corain"]
+language = "zh-CN"
+description = "Ducia Listing Framework"
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "navy"

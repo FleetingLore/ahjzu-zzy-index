@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# deploy.sh -- deploy to remote server (called by make deploy / make nginx)
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT_DIR="$SCRIPT_DIR"
+
+# load config: env vars override scripts/deploy.conf
+if [ -f "$ROOT_DIR/scripts/deploy.conf" ]; then
+    source "$ROOT_DIR/scripts/deploy.conf"
+fi
+
+SERVER="${DEPLOY_SERVER:?set DEPLOY_SERVER}"
+REMOTE_USER="${DEPLOY_USER:?set DEPLOY_USER}"
+REMOTE_PATH="${DEPLOY_PATH:?set DEPLOY_PATH}"
+DOMAIN="${DEPLOY_DOMAIN:?set DEPLOY_DOMAIN}"
+SSH_PORT="${DEPLOY_PORT:-22}"
+
+MODE="${1:-deploy}"
+
+RED='\033[0;31m'; GREEN='\033[0;32m'; CYAN='\033[0;36m'; NC='\033[0m'
+log() { echo -e "${CYAN}[*]${NC} $*"; }
+ok()  { echo -e "${GREEN}[OK]${NC} $*"; }
+err() { echo -e "${RED}[ERR]${NC} $*"; }
+
+# ---- nginx: install and configure Nginx + HTTPS ----
+setup_nginx() {
+    local conf="/etc/nginx/conf.d/${DOMAIN}.conf"
+
+    log "checking remote Nginx..."
+    local has_nginx
+    has_nginx=$(ssh -p "$SSH_PORT" "${REMOTE_USER}@${SERVER}" \
+        "command -v nginx >/dev/null 2>&1 && echo yes || echo no")
+
+    if [ "$has_nginx" = "no" ]; then
+        log "installing Nginx + Certbot..."
+        ssh -p "$SSH_PORT" "${REMOTE_USER}@${SERVER}" \
+            "apt update -qq && apt install -y -qq nginx certbot python3-certbot-nginx"
+        ok "Nginx installed"
+    fi
+
+    local has_conf
+    has_conf=$(ssh -p "$SSH_PORT" "${REMOTE_USER}@${SERVER}" \
+        "[ -f $conf ] && echo yes || echo no")
+
+    if [ "$has_conf" = "yes" ]; then
+        ok "Nginx config exists, skip"
+        return
+    fi
+
+    log "writing Nginx config..."
+    ssh -p "$SSH_PORT" "${REMOTE_USER}@${SERVER}" "cat > $conf" << NGINXEOF
+# HTTP -> HTTPS redirect
+server {
+    listen 80;
+    server_name ${DOMAIN};
+    return 301 https://\$host\$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name ${DOMAIN};
+
+    ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
+
+    location / {
+        root ${REMOTE_PATH}/dist;
+        try_files \$uri \$uri/ /index.html;
+        index index.html;
+    }
+    location /api/ {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+NGINXEOF
+    ok "Nginx config written"
+
+    log "requesting HTTPS certificate..."
+    ssh -p "$SSH_PORT" "${REMOTE_USER}@${SERVER}" \
+        "certbot --nginx -d ${DOMAIN} --non-interactive --agree-tos --email admin@${DOMAIN} || true"
+    ok "certificate obtained"
+
+    ssh -p "$SSH_PORT" "${REMOTE_USER}@${SERVER}" "nginx -t && systemctl reload nginx"
+    ok "Nginx started"
+}
+
+# ---- deploy ----
+do_deploy() {
+    log "building frontend..."
+    cd "$ROOT_DIR"
+    npm install --silent
+    npm run build
+    ok "frontend built"
+
+    log "packing..."
+    local tmp_tar="/tmp/ducia-deploy.tar.gz"
+    tar -czf "$tmp_tar" \
+        --exclude=node_modules \
+        --exclude=.git \
+        --exclude=.github \
+        --exclude=backend/target \
+        --exclude=nohup.out \
+        --exclude='*.tar.gz' \
+        --exclude=docs \
+        --exclude=config/docs.json \
+        --exclude=data \
+        dist/ config/ backend/
+    ok "packed ($(du -h "$tmp_tar" | cut -f1))"
+
+    log "uploading to ${SERVER}..."
+    scp -P "$SSH_PORT" "$tmp_tar" "${REMOTE_USER}@${SERVER}:/tmp/"
+    ok "uploaded"
+
+    log "updating remote..."
+    ssh -p "$SSH_PORT" "${REMOTE_USER}@${SERVER}" << ENDSSH
+set -e
+cd ${REMOTE_PATH}
+
+mkdir -p dist config docs data
+
+[ -f config/docs.json ] && cp config/docs.json /tmp/docs.json.bak || true
+tar -xzf /tmp/ducia-deploy.tar.gz
+[ -f /tmp/docs.json.bak ] && mv /tmp/docs.json.bak config/docs.json || true
+mkdir -p docs data
+
+echo "  building backend..."
+source "\$HOME/.cargo/env" 2>/dev/null || true
+cd backend && cargo build --release --quiet 2>/dev/null || cargo build --release
+cd ..
+
+pkill -f ducia-server 2>/dev/null || true
+sleep 1
+nohup ./backend/target/release/ducia-server > /tmp/ducia-server.log 2>&1 &
+
+rm -f /tmp/ducia-deploy.tar.gz /tmp/docs.json.bak
+ENDSSH
+    ok "remote updated"
+
+    setup_nginx
+
+    rm -f "$tmp_tar"
+    ok "deploy done -> https://${DOMAIN}"
+}
+
+# ---- entry ----
+case "$MODE" in
+    deploy)  do_deploy ;;
+    nginx)   setup_nginx ;;
+    *)       echo "usage: make deploy  or  make nginx"; exit 1 ;;
+esac
