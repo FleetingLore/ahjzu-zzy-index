@@ -67,3 +67,7 @@ public/ducia_wasm_bg.wasm
 .gh-pages/
 book/book/
 .gh-pages/
+
+temp/
+config/sequence.json
+config/site.json

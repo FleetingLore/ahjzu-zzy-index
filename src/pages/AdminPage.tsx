@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useI18n } from "../hooks/useI18n";
+import { BASE_PATH } from "../utils/basePath";
 import type { SequenceResponse, CreateSessionResponse } from "../types/api";
 import barStyles from "../components/MenuBar.module.css";
 import styles from "./AdminPage.module.css";
@@ -77,11 +78,11 @@ export default function AdminPage({ onSuccess }: AdminPageProps) {
                     <button
                         className={barStyles.iconBtn}
                         onClick={() => {
-                            window.location.href = "/";
+                            window.location.href = BASE_PATH + "/";
                         }}
                     >
                         <img
-                            src="/icons/home.svg"
+                            src={BASE_PATH + "/icons/home.svg"}
                             alt={t("admin.button_home")}
                             width={20}
                             height={20}

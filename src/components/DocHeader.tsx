@@ -1,5 +1,6 @@
 import React from "react";
 import { useStickyHeader } from "../hooks/useStickyHeader";
+import { BASE_PATH } from "../utils/basePath";
 import styles from "./MenuBar.module.css";
 
 interface DocHeaderProps {
@@ -16,7 +17,7 @@ export default function DocHeader({
     onDownload,
 }: DocHeaderProps) {
     const { headerRef, isSticky, translateY } = useStickyHeader();
-    const iconSrc = isAdmin ? "/icons/user.svg" : "/icons/home.svg";
+    const iconSrc = isAdmin ? BASE_PATH + "/icons/user.svg" : BASE_PATH + "/icons/home.svg";
     const iconAlt = isAdmin ? "Admin" : "Home";
 
     const style: React.CSSProperties = {
@@ -38,7 +39,7 @@ export default function DocHeader({
             <div className={styles.side}>
                 <button className={styles.iconBtn} onClick={onDownload}>
                     <img
-                        src="/icons/download.svg"
+                        src={BASE_PATH + "/icons/download.svg"}
                         alt="Download"
                         width={18}
                         height={18}

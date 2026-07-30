@@ -40,16 +40,64 @@ setup_nginx() {
         ok "Nginx installed"
     fi
 
+    # check if our config file already exists
     local has_conf
     has_conf=$(ssh -p "$SSH_PORT" "${REMOTE_USER}@${SERVER}" \
         "[ -f $conf ] && echo yes || echo no")
 
     if [ "$has_conf" = "yes" ]; then
-        ok "Nginx config exists, skip"
+        local has_zzy
+        has_zzy=$(ssh -p "$SSH_PORT" "${REMOTE_USER}@${SERVER}" \
+            "grep -q 'location /zzy/' $conf 2>/dev/null && echo yes || echo no")
+        if [ "$has_zzy" = "yes" ]; then
+            ok "/zzy/ location already in ${DOMAIN}.conf, skip"
+            return
+        fi
+        err "${DOMAIN}.conf exists but without /zzy/ location"
+        log "Please manually add these location blocks inside the HTTPS server block:"
+        echo ""
+        echo "    location /zzy/ {"
+        echo "        alias ${REMOTE_PATH}/dist/;"
+        echo "        try_files \$uri \$uri/ /zzy/index.html;"
+        echo "    }"
+        echo "    location /api/ {"
+        echo "        proxy_pass http://127.0.0.1:3001;"
+        echo "        proxy_set_header Host \$host;"
+        echo "        proxy_set_header X-Real-IP \$remote_addr;"
+        echo "        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;"
+        echo "        proxy_set_header X-Forwarded-Proto https;"
+        echo "    }"
+        echo ""
+        log "Then run: nginx -t && systemctl reload nginx"
         return
     fi
 
-    log "writing Nginx config..."
+    # check if another config already serves this domain
+    local other_conf
+    other_conf=$(ssh -p "$SSH_PORT" "${REMOTE_USER}@${SERVER}" \
+        "grep -rl 'server_name.*${DOMAIN}' /etc/nginx/conf.d/ /etc/nginx/sites-enabled/ 2>/dev/null | head -1 || true")
+
+    if [ -n "$other_conf" ]; then
+        err "Domain ${DOMAIN} already configured in: ${other_conf}"
+        log "Please manually add the following location blocks to its HTTPS server block:"
+        echo ""
+        echo "    location /zzy/ {"
+        echo "        alias ${REMOTE_PATH}/dist/;"
+        echo "        try_files \$uri \$uri/ /zzy/index.html;"
+        echo "    }"
+        echo "    location /api/ {"
+        echo "        proxy_pass http://127.0.0.1:3001;"
+        echo "        proxy_set_header Host \$host;"
+        echo "        proxy_set_header X-Real-IP \$remote_addr;"
+        echo "        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;"
+        echo "        proxy_set_header X-Forwarded-Proto https;"
+        echo "    }"
+        echo ""
+        log "Then run: nginx -t && systemctl reload nginx"
+        return
+    fi
+
+    log "writing Nginx config (sub-path: /zzy/)..."
     ssh -p "$SSH_PORT" "${REMOTE_USER}@${SERVER}" "cat > $conf" << NGINXEOF
 # HTTP -> HTTPS redirect
 server {
@@ -65,11 +113,13 @@ server {
     ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
 
-    location / {
-        root ${REMOTE_PATH}/dist;
-        try_files \$uri \$uri/ /index.html;
-        index index.html;
+    # SPA under /zzy/ sub-path
+    location /zzy/ {
+        alias ${REMOTE_PATH}/dist/;
+        try_files \$uri \$uri/ /zzy/index.html;
     }
+
+    # API proxy
     location /api/ {
         proxy_pass http://127.0.0.1:3001;
         proxy_set_header Host \$host;
@@ -120,6 +170,7 @@ do_deploy() {
     log "updating remote..."
     ssh -p "$SSH_PORT" "${REMOTE_USER}@${SERVER}" << ENDSSH
 set -e
+mkdir -p ${REMOTE_PATH}
 cd ${REMOTE_PATH}
 
 mkdir -p dist config docs data

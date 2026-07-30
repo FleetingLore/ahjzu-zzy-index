@@ -8,6 +8,13 @@ import Listing from "../pages/Listing";
 import DocPage from "../pages/DocPage";
 import AdminPage from "../pages/AdminPage";
 import type { ViewProps } from "./registry";
+import { BASE_PATH } from "../utils/basePath";
+
+/** 去掉 BASE_PATH 前缀 */
+const strip = (path: string) => {
+    if (path.startsWith(BASE_PATH)) return path.slice(BASE_PATH.length) || "/";
+    return path;
+};
 
 /** 注册所有默认视图 */
 export function registerDefaultViews() {
@@ -15,7 +22,8 @@ export function registerDefaultViews() {
     viewRegistry.register({
         name: "listing",
         match: (path) => {
-            if (path === "/" || path === "/listing") return "listing";
+            const p = strip(path);
+            if (p === "/" || p === "/listing") return "listing";
             return null;
         },
         component: () => {
@@ -29,7 +37,8 @@ export function registerDefaultViews() {
     viewRegistry.register({
         name: "admin",
         match: (path) => {
-            if (path === "/listing/lib/0") return "admin";
+            const p = strip(path);
+            if (p === "/listing/lib/0") return "admin";
             return null;
         },
         component: () => {
@@ -41,7 +50,8 @@ export function registerDefaultViews() {
     viewRegistry.register({
         name: "doc",
         match: (path) => {
-            const m = path.match(/^\/listing\/lib\/(\d+)$/);
+            const p = strip(path);
+            const m = p.match(/^\/listing\/lib\/(\d+)$/);
             if (m && m[1] !== "0") return "doc";
             return null;
         },

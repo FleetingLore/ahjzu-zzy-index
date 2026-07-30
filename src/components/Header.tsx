@@ -1,5 +1,6 @@
 import React from "react";
 import { useStickyHeader } from "../hooks/useStickyHeader";
+import { BASE_PATH } from "../utils/basePath";
 import styles from "./MenuBar.module.css";
 
 interface HeaderProps {
@@ -16,7 +17,7 @@ export default function Header({
     onUpload,
 }: HeaderProps) {
     const { headerRef, isSticky, translateY } = useStickyHeader();
-    const iconSrc = isAdmin ? "/icons/user.svg" : "/icons/home.svg";
+    const iconSrc = isAdmin ? BASE_PATH + "/icons/user.svg" : BASE_PATH + "/icons/home.svg";
     const iconAlt = isAdmin ? "Logout" : "Admin";
 
     const style: React.CSSProperties = {
@@ -38,7 +39,7 @@ export default function Header({
             <div className={styles.side}>
                 <label className={styles.iconBtn} style={{ cursor: "pointer" }}>
                     <img
-                        src="/icons/upload.svg"
+                        src={BASE_PATH + "/icons/upload.svg"}
                         alt="Upload"
                         width={18}
                         height={18}

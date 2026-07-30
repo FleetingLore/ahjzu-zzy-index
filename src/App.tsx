@@ -10,6 +10,7 @@ import { getCachedDoc, prefetchDoc, clearCache } from "./utils/prefetch";
 import { viewRegistry } from "./views/registry";
 import { registerDefaultViews } from "./views/defaults";
 import { registerDefaultFormats } from "./rendering/defaults";
+import { BASE_PATH, stripBase } from "./utils/basePath";
 import type { DocFull, DocListItem } from "./types";
 import type { GetCatResponse, ListCatsResponse } from "./types/api";
 
@@ -31,9 +32,9 @@ function App() {
     const { upload } = useUpload(loadCats);
 
     useEffect(() => {
-        const path = location.pathname;
+        const path = stripBase(location.pathname);
         // 通过注册表解析视图
-        const view = viewRegistry.resolve(path);
+        const view = viewRegistry.resolve(location.pathname);
         if (view) {
             setViewName(view.name);
             // 提取文档 ID
@@ -95,13 +96,13 @@ function App() {
     }, [viewName, loadCatsAndPrefetch]);
 
     const goHome = () => {
-        location.href = "/";
+        location.href = BASE_PATH + "/";
     };
     const goAdmin = () => {
         if (isAdmin) {
             destroySession();
         } else {
-            location.href = "/listing/lib/0";
+            location.href = BASE_PATH + "/listing/lib/0";
         }
     };
     const handleAdminSuccess = (token: string) => {

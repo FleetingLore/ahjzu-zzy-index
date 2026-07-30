@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
 import { useI18n } from "../hooks/useI18n";
+import { BASE_PATH } from "../utils/basePath";
 import Header from "../components/Header";
 import DocItem from "../components/DocItem";
 import type { DocListItem } from "../types";
@@ -45,7 +46,7 @@ export default function Listing({
                         key={cat.id}
                         cat={cat}
                         onClick={() => {
-                            location.href = `/listing/lib/${cat.id}`;
+                            location.href = BASE_PATH + `/listing/lib/${cat.id}`;
                         }}
                     />
                 ))}
