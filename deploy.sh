@@ -56,6 +56,9 @@ setup_nginx() {
         err "${DOMAIN}.conf exists but without /zzy/ location"
         log "Please manually add these location blocks inside the HTTPS server block:"
         echo ""
+        echo "    location = /zzy {"
+        echo "        return 301 /zzy/;"
+        echo "    }"
         echo "    location /zzy/ {"
         echo "        alias ${REMOTE_PATH}/dist/;"
         echo "        try_files \$uri \$uri/ /zzy/index.html;"
@@ -81,6 +84,9 @@ setup_nginx() {
         err "Domain ${DOMAIN} already configured in: ${other_conf}"
         log "Please manually add the following location blocks to its HTTPS server block:"
         echo ""
+        echo "    location = /zzy {"
+        echo "        return 301 /zzy/;"
+        echo "    }"
         echo "    location /zzy/ {"
         echo "        alias ${REMOTE_PATH}/dist/;"
         echo "        try_files \$uri \$uri/ /zzy/index.html;"
@@ -113,6 +119,11 @@ server {
     ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
 
+    # Exact redirect: /zzy -> /zzy/
+    location = /zzy {
+        return 301 /zzy/;
+    }
+
     # SPA under /zzy/ sub-path
     location /zzy/ {
         alias ${REMOTE_PATH}/dist/;
@@ -133,7 +144,7 @@ NGINXEOF
 
     log "requesting HTTPS certificate..."
     ssh -p "$SSH_PORT" "${REMOTE_USER}@${SERVER}" \
-        "certbot --nginx -d ${DOMAIN} --non-interactive --agree-tos --email admin@${DOMAIN} || true"
+        "systemctl stop nginx; certbot certonly --standalone -d ${DOMAIN} --non-interactive --agree-tos --email admin@${DOMAIN} 2>&1; systemctl start nginx" || true
     ok "certificate obtained"
 
     ssh -p "$SSH_PORT" "${REMOTE_USER}@${SERVER}" "nginx -t && systemctl reload nginx"
